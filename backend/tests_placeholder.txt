@@ -1,0 +1,1 @@
+Add automated tests for authentication, owner-level access isolation, upload validation, scoring completeness, and PDF output before production.
