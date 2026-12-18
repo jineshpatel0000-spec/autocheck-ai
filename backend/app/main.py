@@ -44,6 +44,20 @@ def owned_vehicle(vehicle_id: int, user, db):
     if not v: raise HTTPException(404, "Vehicle not found")
     return v
 
+@app.delete("/vehicles/{vehicle_id}")
+def delete_vehicle(vehicle_id: int, user=Depends(security.current_user), db: Session = Depends(get_db)):
+    v = owned_vehicle(vehicle_id, user, db)
+    stored_files = [UPLOAD_DIR / Path(p.filename).name for p in v.photos]
+    stored_files.extend(UPLOAD_DIR / f"report-{v.id}-{i.id}.pdf" for i in v.inspections)
+    db.delete(v)
+    db.commit()
+    for path in stored_files:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass  # The database record has already been removed.
+    return {"deleted": True}
+
 @app.get("/vehicles/{vehicle_id}")
 def vehicle_detail(vehicle_id: int, user=Depends(security.current_user), db: Session = Depends(get_db)):
     v = owned_vehicle(vehicle_id, user, db)
