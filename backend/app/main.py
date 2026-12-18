@@ -6,7 +6,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from .database import Base, engine, get_db
 from . import models, schemas, security, providers, assessment
 
@@ -80,6 +80,19 @@ async def upload_photos(vehicle_id: int, files: list[UploadFile] = File(...), us
             (UPLOAD_DIR/name).write_bytes(content)
         db.add(photo); saved.append(name)
     db.commit(); return {"uploaded": len(saved), "filenames": saved, "status": "stored_not_yet_ai_assessed"}
+
+@app.get("/vehicles/{vehicle_id}/photos/{photo_id}")
+def get_vehicle_photo(vehicle_id: int, photo_id: int, user=Depends(security.current_user), db: Session = Depends(get_db)):
+    v = owned_vehicle(vehicle_id, user, db)
+    photo = db.query(models.VehiclePhoto).filter_by(id=photo_id, vehicle_id=v.id).first()
+    if not photo:
+        raise HTTPException(404, "Photo not found")
+    if photo.content is not None:
+        return Response(content=photo.content.data, media_type=photo.content_type)
+    path = UPLOAD_DIR / Path(photo.filename).name
+    if not path.is_file():
+        raise HTTPException(404, "Photo file not found")
+    return FileResponse(path, media_type=photo.content_type)
 
 @app.post("/vehicles/{vehicle_id}/inspect")
 def inspect_vehicle(vehicle_id: int, payload: dict = {}, user=Depends(security.current_user), db: Session = Depends(get_db)):
