@@ -59,8 +59,12 @@ async def upload_photos(vehicle_id: int, files: list[UploadFile] = File(...), us
         content = await f.read()
         if len(content) > 12*1024*1024: raise HTTPException(413, "Each image must be 12 MB or smaller")
         ext = mimetypes.guess_extension(f.content_type) or ".img"; name = f"{uuid.uuid4().hex}{ext}"
-        (UPLOAD_DIR/name).write_bytes(content)
-        photo = models.VehiclePhoto(vehicle_id=v.id, filename=name, content_type=f.content_type); db.add(photo); saved.append(name)
+        photo = models.VehiclePhoto(vehicle_id=v.id, filename=name, content_type=f.content_type)
+        if os.getenv("PHOTO_STORAGE") == "database":
+            photo.content = models.VehiclePhotoContent(data=content)
+        else:
+            (UPLOAD_DIR/name).write_bytes(content)
+        db.add(photo); saved.append(name)
     db.commit(); return {"uploaded": len(saved), "filenames": saved, "status": "stored_not_yet_ai_assessed"}
 
 @app.post("/vehicles/{vehicle_id}/inspect")
@@ -71,7 +75,12 @@ def inspect_vehicle(vehicle_id: int, payload: dict = {}, user=Depends(security.c
     score_data=assessment.calculate_score(category_scores)
     costs=assessment.estimate_costs(v.year,v.odometer_km,v.fuel_type,v.city)
     rec, reason=assessment.recommendation(score_data["score"], mechanical)
-    photo_paths=[str(UPLOAD_DIR/p.filename) for p in v.photos]
+    photo_paths=[]
+    for photo in v.photos:
+        path = UPLOAD_DIR / photo.filename
+        if photo.content:
+            path.write_bytes(photo.content.data)
+        photo_paths.append(str(path))
     visual=providers.visual_assessment(photo_paths); ocr=providers.odometer_ocr(photo_paths)
     history=providers.vehicle_history(v.registration_number)
     findings={"visual_assessment":visual,"odometer_ocr":ocr,"vehicle_history":history,"recommendation_reason":reason,

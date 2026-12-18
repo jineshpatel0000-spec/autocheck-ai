@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import String, Integer, Float, DateTime, ForeignKey, JSON, Boolean
+from sqlalchemy import String, Integer, Float, DateTime, ForeignKey, JSON, Boolean, LargeBinary
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base
 
@@ -40,6 +40,12 @@ class VehiclePhoto(Base):
     filename: Mapped[str] = mapped_column(String(255))
     content_type: Mapped[str] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    content = relationship("VehiclePhotoContent", cascade="all, delete-orphan", uselist=False)
+
+class VehiclePhotoContent(Base):
+    __tablename__ = "vehicle_photo_contents"
+    photo_id: Mapped[int] = mapped_column(ForeignKey("vehicle_photos.id", ondelete="CASCADE"), primary_key=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
 
 class Inspection(Base):
     __tablename__ = "inspections"
